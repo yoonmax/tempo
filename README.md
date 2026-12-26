@@ -2,9 +2,9 @@
 
 **Time, in its purest form.**
 
-[Film and downloads](https://github.com/yoonmax/tempo/releases/tag/v1.0.0) · [Watch in HD](https://github.com/yoonmax/tempo/releases/download/v1.0.0/tempo.mp4) · [4K master](https://github.com/yoonmax/tempo/releases/download/v1.0.0/tempo-2160p-master.mov)
+[Interactive showcase](https://tempo-openwork.vercel.app/) · [Film and downloads](https://github.com/yoonmax/tempo/releases/tag/v1.0.0) · [Watch in HD](https://tempo-openwork.vercel.app/tempo.mp4) · [4K master](https://github.com/yoonmax/tempo/releases/download/v1.0.0/tempo-2160p-master.mov)
 
-![TEMPO N° 01 with a brushed platinum case, a gold train and an open balance](web/public/hero.webp)
+[![TEMPO N° 01 with a brushed platinum case, a gold train and an open balance](thumbnail.jpg)](https://tempo-openwork.vercel.app/)
 
 A 45-second film follows the **N° 01 Openwork** from a single pair of teeth to a complete wristwatch. The interactive edition lets you pull the watch apart, follow the train or watch the balance at quarter speed.
 
