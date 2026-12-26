@@ -229,6 +229,9 @@ kernel void ambient(texture2d<float, access::sample> src [[texture(0)]],
   dst.write(float4(c, clamp(coc, 0., res.x * .014)), id);
 }
 kernel void finish(texture2d<float, access::sample> src [[texture(0)]],
+                   texture2d<float, access::read_write> accumulated
+                   [[texture(2)]],
+                   constant uint2 &exposure [[buffer(1)]],
                    texture2d<float, access::write> dst [[texture(1)]],
                    constant Frame &f [[buffer(0)]],
                    uint2 id [[thread_position_in_grid]]) {
@@ -250,6 +253,14 @@ kernel void finish(texture2d<float, access::sample> src [[texture(0)]],
     }
     c /= weight;
   }
+  // Integrate light across the shutter before tone mapping or display transfer.
+  if (exposure.x > 0)
+    c += accumulated.read(id).rgb;
+  if (exposure.x + 1 < exposure.y) {
+    accumulated.write(float4(c, 1.), id);
+    return;
+  }
+  c /= float(exposure.y);
   float2 uv = p / res - .5;
   c *= .76 - .91 * dot(uv, uv);
   // Soft shoulder followed by display transfer

@@ -8,7 +8,7 @@ scene = bpy.context.scene
 parts = {ob.name: ob for ob in scene.objects if ob.type == "EMPTY"}
 print("Scene", len(scene.objects), "objects,", len(parts), "animated assemblies")
 assert len(parts) == 70
-assert scene.render.fps == 24 and scene.frame_end == 1079
+assert scene.render.fps == 60 and scene.render.fps_base == 1 and scene.frame_end == 2699
 assert (scene.render.resolution_x, scene.render.resolution_y) == (3840, 2160)
 assert all(f.packed_file for f in bpy.data.fonts if f.filepath and f.filepath != "<builtin>")
 assert bpy.data.images["Atrium"].packed_file
@@ -33,9 +33,9 @@ def snap(i):
         assert abs(p.x) + abs(p.y) < 0.00001
     for ob in parts.values():
         assert all(abs(n - 1) < 0.0001 for n in ob.scale)
-    hidden = i < 312 or 552 <= i < 720
+    hidden = i < 780 or 1380 <= i < 1800
     assert all(c.hide_render == hidden for c in parts["Crystal"].children)
-    if i in (0, 311, 312, 530, 552, 624, 672, 720, 882, 894, 936, 1079):
+    if i in (0, 779, 780, 1325, 1380, 1560, 1680, 1800, 2205, 2235, 2340, 2699):
         print(
             "Frame",
             i,
@@ -49,15 +49,35 @@ def snap(i):
 
 
 for i in sorted(
-    set(range(0, 1080, 24))
-    | {311, 312, 530, 552, 606, 624, 664, 672, 707, 720, 820, 882, 893, 894, 936, 1079}
+    set(range(0, 2700, 60))
+    | {
+        779,
+        780,
+        1325,
+        1379,
+        1380,
+        1515,
+        1560,
+        1659,
+        1679,
+        1680,
+        1767,
+        1799,
+        1800,
+        2050,
+        2205,
+        2232,
+        2235,
+        2340,
+        2699,
+    }
 ):
     snap(i)
-    if i == 530:
+    if i == 1325:
         assert parts["Crystal"].location.z > 53 and parts["Back"].location.z < -63
-    if i == 893:
+    if i == 2232:
         before = parts["Second"].rotation_euler.z
-    if i == 1079:
+    if i == 2699:
         assert abs(parts["Second"].rotation_euler.z - before + tau * 7.7 / 60) < 0.02
         for ob in parts.values():
             if not ob.name.startswith("Bracelet"):

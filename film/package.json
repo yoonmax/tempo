@@ -1,6 +1,7 @@
 {
   "name": "tempo-film",
   "private": true,
+  "type": "module",
   "version": "1.0.0",
   "scripts": {
     "studio": "remotion studio src/index.tsx",

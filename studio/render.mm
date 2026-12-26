@@ -64,6 +64,19 @@ int main(int argc, char **argv) {
     FILE *f = fopen("build/watch.bin", "rb");
     if (!f)
       return 3;
+    unsigned clock[4];
+    if (fread(clock, 4, 4, f) != 4 || memcmp(clock, "TMP3", 4) ||
+        clock[1] != 60 || clock[2] != 45 * clock[1] || !clock[3] || first < 0 ||
+        step < 1 || first >= end || end > clock[2]) {
+      fprintf(stderr,
+              "Rebuild the 60 fps scene cache and check the frame range.\n");
+      return 4;
+    }
+    std::vector<unsigned> starts(clock[2] + 1);
+    if (fread(starts.data(), 4, starts.size(), f) != starts.size() ||
+        starts.front() != 0 || starts.back() != clock[3] ||
+        !std::is_sorted(starts.begin(), starts.end()))
+      return 4;
     unsigned n[4];
     fread(n, 4, 4, f);
     auto readBuf = [&](size_t size) {
@@ -75,7 +88,7 @@ int main(int argc, char **argv) {
     };
     auto materials = readBuf(n[3] * 32), vertices = readBuf((n[0] + n[1]) * 32);
     int stride = 96 + n[2] * 64;
-    auto keys = readBuf(stride * 1080);
+    auto keys = readBuf(stride * clock[3]);
     fclose(f);
     fprintf(stderr, "%d triangles, %d groups, %d materials\n",
             (n[0] + n[1]) / 3, n[2], n[3]);
@@ -135,6 +148,7 @@ int main(int argc, char **argv) {
     };
     auto color = texture(MTLPixelFormatRGBA16Float, 1),
          blur = texture(MTLPixelFormatRGBA16Float, 1);
+    auto accumulated = texture(MTLPixelFormatRGBA16Float, 1);
     auto dest = texture(MTLPixelFormatRGBA8Unorm, 1, true);
     auto rp = [MTLRenderPassDescriptor renderPassDescriptor];
     auto att = rp.colorAttachments[0];
@@ -172,43 +186,52 @@ int main(int argc, char **argv) {
       @autoreleasepool {
         auto start = std::chrono::steady_clock::now();
         auto cb = [queue commandBuffer];
-        auto pre = [cb renderCommandEncoderWithDescriptor:srp];
-        [pre setRenderPipelineState:spl];
-        [pre setDepthStencilState:depth];
-        [pre setVertexBuffer:vertices offset:0 atIndex:0];
-        [pre setVertexBuffer:keys offset:i * stride atIndex:1];
-        [pre setDepthBias:.5 slopeScale:1.55 clamp:.001];
-        [pre drawPrimitives:MTLPrimitiveTypeTriangle
-                vertexStart:0
-                vertexCount:n[0]];
-        [pre endEncoding];
-        auto encoder = [cb renderCommandEncoderWithDescriptor:rp];
-        [encoder setFragmentTexture:shadow atIndex:0];
-        [encoder setVertexBuffer:vertices offset:0 atIndex:0];
-        [encoder setVertexBuffer:keys offset:i * stride atIndex:1];
-        [encoder setFragmentBuffer:materials offset:0 atIndex:0];
-        [encoder setFragmentBuffer:keys offset:i * stride atIndex:1];
-        [encoder setDepthStencilState:reverse];
-        [encoder setRenderPipelineState:solid];
-        [encoder drawPrimitives:MTLPrimitiveTypeTriangle
-                    vertexStart:0
-                    vertexCount:n[0]];
-        [encoder setRenderPipelineState:transparent];
-        [encoder setCullMode:MTLCullModeBack];
-        [encoder setFrontFacingWinding:MTLWindingCounterClockwise];
-        [encoder drawPrimitives:MTLPrimitiveTypeTriangle
-                    vertexStart:n[0]
-                    vertexCount:n[1]];
-        [encoder endEncoding];
-        for (int p = 0; p < 2; p++) {
-          auto ce = [cb computeCommandEncoder];
-          [ce setComputePipelineState:p ? lens : lighting];
-          [ce setBuffer:keys offset:i * stride atIndex:0];
-          [ce setTexture:p ? blur : color atIndex:0];
-          [ce setTexture:p ? dest : blur atIndex:1];
-          [ce dispatchThreads:MTLSizeMake(w, h, 1)
-              threadsPerThreadgroup:MTLSizeMake(16, 16, 1)];
-          [ce endEncoding];
+        const unsigned exposures = starts[i + 1] - starts[i];
+        for (unsigned sample = 0; sample < exposures; sample++) {
+          const NSUInteger offset = (starts[i] + sample) * stride;
+          auto pre = [cb renderCommandEncoderWithDescriptor:srp];
+          [pre setRenderPipelineState:spl];
+          [pre setDepthStencilState:depth];
+          [pre setVertexBuffer:vertices offset:0 atIndex:0];
+          [pre setVertexBuffer:keys offset:offset atIndex:1];
+          [pre setDepthBias:.5 slopeScale:1.55 clamp:.001];
+          [pre drawPrimitives:MTLPrimitiveTypeTriangle
+                  vertexStart:0
+                  vertexCount:n[0]];
+          [pre endEncoding];
+          auto encoder = [cb renderCommandEncoderWithDescriptor:rp];
+          [encoder setFragmentTexture:shadow atIndex:0];
+          [encoder setVertexBuffer:vertices offset:0 atIndex:0];
+          [encoder setVertexBuffer:keys offset:offset atIndex:1];
+          [encoder setFragmentBuffer:materials offset:0 atIndex:0];
+          [encoder setFragmentBuffer:keys offset:offset atIndex:1];
+          [encoder setDepthStencilState:reverse];
+          [encoder setRenderPipelineState:solid];
+          [encoder drawPrimitives:MTLPrimitiveTypeTriangle
+                      vertexStart:0
+                      vertexCount:n[0]];
+          [encoder setRenderPipelineState:transparent];
+          [encoder setCullMode:MTLCullModeBack];
+          [encoder setFrontFacingWinding:MTLWindingCounterClockwise];
+          [encoder drawPrimitives:MTLPrimitiveTypeTriangle
+                      vertexStart:n[0]
+                      vertexCount:n[1]];
+          [encoder endEncoding];
+          for (int p = 0; p < 2; p++) {
+            auto ce = [cb computeCommandEncoder];
+            [ce setComputePipelineState:p ? lens : lighting];
+            [ce setBuffer:keys offset:offset atIndex:0];
+            [ce setTexture:p ? blur : color atIndex:0];
+            [ce setTexture:p ? dest : blur atIndex:1];
+            if (p) {
+              unsigned exposure[] = {sample, exposures};
+              [ce setTexture:accumulated atIndex:2];
+              [ce setBytes:exposure length:sizeof(exposure) atIndex:1];
+            }
+            [ce dispatchThreads:MTLSizeMake(w, h, 1)
+                threadsPerThreadgroup:MTLSizeMake(16, 16, 1)];
+            [ce endEncoding];
+          }
         }
         [cb commit];
         [cb waitUntilCompleted];

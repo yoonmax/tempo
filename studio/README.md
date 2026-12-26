@@ -28,8 +28,9 @@ With Pillow already installed, `python3 studio/photos.py` is sufficient. The gal
 
 ```sh
 sh studio/run.sh metal
+python3 studio/check_cache.py
 sh studio/compile.sh
-build/render 3840 0 1080 1 film/public/frames 4
+build/render 3840 0 2700 1 film/public/frames 4
 cd film
 npm ci
 npm run render -- --4k
@@ -37,9 +38,11 @@ node check.mjs out/tempo.mp4
 node check.mjs out/tempo-2160p-master.mov
 ```
 
-The Metal path requires macOS and a GPU supporting memoryless render targets. `cache.py` writes fully evaluated Blender vertices, split normals, material parameters, animation matrices and camera data. `render.mm` streams the same geometry to the GPU for all 1,080 frames. It uses reversed depth, four coverage samples per pixel and a separate shadow pass. The shader approximates the Cycles studio with analytic reflections, brushed microstructure, Fresnel glass, contact shading and lens blur. It rasterizes every frame natively at the requested size. The JPEG plates are high-quality 8-bit intermediates. The final master uses a 10-bit HEVC encode.
+The Metal path requires macOS and a GPU supporting memoryless render targets. `cache.py` writes fully evaluated Blender vertices, split normals, material parameters, animation matrices and camera data. `render.mm` streams the same geometry to the GPU for all 2,700 frames. It uses reversed depth, four coverage samples per pixel and a separate shadow pass. The shader approximates the Cycles studio with analytic reflections, brushed microstructure, Fresnel glass, contact shading and lens blur. It rasterizes every frame natively at the requested size. The JPEG plates are high-quality 8-bit intermediates. The final master uses a 10-bit HEVC encode.
 
-The renderer arguments are width, first frame, exclusive end, stride, output folder and sample count. To resume, set the first frame to the next missing index. For a test use `build/render 960 0 1080 48 build 4`. For an alternative path-traced version on other platforms use `W=3840 SPP=48 sh studio/run.sh plates 0 1080` in place of the first three commands. The Cycles lighting and focus will differ from the Metal grade. On a smaller machine, choose width 1920 and omit the 4K flag when encoding.
+The 60 fps camera, lighting and mechanical transforms come directly from `pose(t)` in seconds. A 90° shutter integrates three subframe evaluations in linear light, with nine during the balance close-up from 7 to 13 seconds and five during the screw insert from 26 to 28 seconds. Exposure samples are clamped at cuts. The renderer evaluates 10,500 samples for the complete film. To verify the original choreography with an archived 24 fps cache, use `python3 studio/check_cache.py --previous path/to/old/watch.bin`. It checks all 540 common timestamps and the original geometry.
+
+The renderer arguments are width, first frame, exclusive end, stride, output folder and sample count. To resume, set the first frame to the next missing index. For a test use `build/render 960 0 2700 120 build 4`. For an alternative path-traced version on other platforms use `W=3840 SPP=48 sh studio/run.sh plates 0 2700` in place of the first three commands. The Cycles lighting and focus will differ from the Metal grade. On a smaller machine, choose width 1920 and omit the 4K flag when encoding.
 
 See the [edit notes](../film/README.md) for Studio and compositing and the [sound notes](../audio/README.md) for the score, effects and exact timing. Extract the portfolio thumbnail from the web print with `ffmpeg -ss 43.5 -i film/out/tempo.mp4 -frames:v 1 -q:v 1 thumbnail.jpg`.
 

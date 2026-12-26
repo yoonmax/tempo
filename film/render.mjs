@@ -1,12 +1,16 @@
-import {execFileSync} from "node:child_process";
+import {fps, frameCount} from "./src/timing.ts";
+import {pipeline} from "node:stream/promises";
+import {setTimeout as delay} from "node:timers/promises";
+import {execFileSync, spawn} from "node:child_process";
 import {existsSync, readFileSync, writeFileSync} from "node:fs";
-import {cache, filename, fps, mattes, ranges, scale} from "./overlays.mjs";
+import {cache, filename, mattes, ranges, scale} from "./overlays.mjs";
 
+const follow = process.argv.includes("--follow");
 const dir = process.env.PLATES ?? "public";
 const hardware = process.platform === "darwin" && !process.argv.includes("--software");
 const start = Number(process.env.START ?? 0);
-const end = Number(process.env.END ?? 1079);
-const prefix = start || end !== 1079 || dir !== "public" ? "test-" : "";
+const end = Number(process.env.END ?? frameCount - 1);
+const prefix = start || end !== frameCount - 1 || dir !== "public" ? "test-" : "";
 const audio = "public/tempo.wav";
 const master = `out/${prefix}tempo-${scale * 1080}p-master.mov`;
 const web = `out/${prefix}tempo.mp4`;
@@ -15,16 +19,31 @@ const probe = (file) => JSON.parse(execFileSync("ffprobe", [
   "-v", "error", "-show_streams", "-of", "json", file
 ])).streams;
 
-if (!(Number.isInteger(start) && Number.isInteger(end) && start >= 0 && start <= end && end < 1080)) {
-  throw new Error("Specify a frame range within 0–1079");
+if (!(Number.isInteger(start) && Number.isInteger(end) && start >= 0 && start <= end && end < frameCount)) {
+  throw new Error("Specify a frame range within 0–2699");
 }
-for (let frame = start; frame <= end; frame++) {
-  const file = dir + "/frames/" + String(frame).padStart(4, "0") + ".jpg";
-  if (!existsSync(file)) throw new Error(`Missing plate ${file}`);
-  if (frame === start) {
-    const source = probe(file)[0];
-    if (source.width !== 1920 * scale || source.height !== 1080 * scale) {
-      throw new Error(`Expected native ${1920 * scale} × ${1080 * scale} plates`);
+const plate = frame => dir + "/frames/" + String(frame).padStart(4, "0") + ".jpg";
+const source = probe(plate(start))[0];
+if (source.width !== 1920 * scale || source.height !== 1080 * scale) {
+  throw new Error(`Expected native ${1920 * scale} × ${1080 * scale} plates`);
+}
+
+// With --follow, the renderer and encoder can overlap on a fresh output directory.
+// Wait for the JPEG end marker before passing a new frame to the input clock.
+async function* plates() {
+  for (let frame = start; frame <= end; frame++) {
+    const file = plate(frame);
+    const timeout = Date.now() + 180000;
+    while (true) {
+      if (existsSync(file)) {
+        const bytes = readFileSync(file);
+        if (bytes.at(-2) === 0xff && bytes.at(-1) === 0xd9) {
+          yield bytes;
+          break;
+        }
+      }
+      if (!follow || Date.now() >= timeout) throw new Error(`Missing or incomplete plate ${file}`);
+      await delay(100);
     }
   }
 }
@@ -33,7 +52,7 @@ await mattes();
 // Chromium omits the alpha channel on fully opaque PNGs. Normalize the
 // black leader to RGBA so FFmpeg never resets the filter clock on a format
 // change at the first tick. Byte 25 is the PNG IHDR color type.
-for (let i = 0; i <= 8; i++) {
+for (let i = 0; i <= ranges[0][1]; i++) {
   if (readFileSync(filename(i))[25] === 6) continue;
   const rgba = execFileSync("ffmpeg", [
     "-v", "error", "-i", filename(i), "-pix_fmt", "rgba",
@@ -75,30 +94,34 @@ const grade = [
 const color = ["-color_primaries", "bt709", "-color_trc", "bt709", "-colorspace", "bt709", "-color_range", "tv"];
 const metadata = ["-movflags", "+faststart", "-metadata", "title=TEMPO — Time, in its purest form."];
 const codec = hardware ?
-  ["-c:v", "hevc_videotoolbox", "-profile:v", "main10", "-b:v", scale === 2 ? "85M" : "34M", "-spatial_aq", "1"] :
+  ["-c:v", "hevc_videotoolbox", "-profile:v", "main10", "-b:v", scale === 2 ? "150M" : "55M", "-spatial_aq", "1"] :
   ["-c:v", "libx265", "-preset", "medium", "-crf", "13", "-x265-params", "log-level=error"];
 const duration = String((end - start + 1) / fps);
 
 // Both tracks start at frame zero. Use the same sample clock as the Studio
 // mix and take the PCM bounce directly to avoid 16-bit intermediate audio.
-execFileSync("ffmpeg", [
+const encoder = spawn("ffmpeg", [
   "-y", "-hide_banner", "-loglevel", "error", "-stats", "-stats_period", "4",
-  "-threads", "2", "-framerate", String(fps), "-start_number", String(start),
-  "-t", duration, "-i", dir + "/frames/%04d.jpg",
+  "-threads", "2", "-f", "image2pipe", "-framerate", String(fps), "-c:v", "mjpeg", "-i", "pipe:0",
   "-ss", String(start / fps), "-t", duration, "-i", audio,
   "-threads", "2", "-framerate", String(fps), "-start_number", String(offset), "-t", String(count / fps), "-i", cache + "/%04d.png",
   "-filter_complex_threads", "3", "-filter_complex", grade,
-  "-map", "[master]", "-map", "1:a", ...codec, "-tag:v", "hvc1", "-g", "48",
+  "-map", "[master]", "-map", "1:a", ...codec, "-tag:v", "hvc1", "-g", String(2 * fps), "-fps_mode", "passthrough",
   "-c:a", "pcm_s24le", ...color, ...metadata, "-t", duration, master,
   "-map", "[web]", "-map", "1:a", "-c:v", "libx264", "-preset", "fast",
-  "-crf", "16", "-maxrate", "13M", "-bufsize", "20M", "-g", "48",
+  "-crf", "16", "-maxrate", "17M", "-bufsize", "25M", "-g", String(2 * fps), "-fps_mode", "passthrough",
   "-threads", "4", "-c:a", "aac", "-b:a", "256k", ...color, ...metadata, "-t", duration, web,
-], {stdio: "inherit"});
+], {stdio: ["pipe", "inherit", "inherit"]});
+const completed = new Promise((resolve, reject) => {
+  encoder.once("error", reject);
+  encoder.once("close", code => code === 0 ? resolve() : reject(new Error(`FFmpeg exited with ${code}`)));
+});
+await Promise.all([pipeline(plates(), encoder.stdin), completed]);
 
 for (const file of [master, web]) {
   const [picture, sound] = probe(file);
-  if (+picture.nb_frames !== end - start + 1 || Math.abs(+picture.duration - +sound.duration) > 0.002) {
+  if (picture.avg_frame_rate !== `${fps}/1` || picture.r_frame_rate !== `${fps}/1` || +picture.nb_frames !== end - start + 1 || Math.abs(+picture.duration - +sound.duration) > 0.002) {
     throw new Error("Check audio sync in " + file);
   }
-  console.log(`${file} — ${picture.width}×${picture.height}, ${picture.pix_fmt}, ${sound.codec_name}, ${picture.duration}s`);
+  console.log(`${file} — ${picture.width}×${picture.height}, ${picture.avg_frame_rate} fps, ${picture.pix_fmt}, ${sound.codec_name}, ${picture.duration}s`);
 }

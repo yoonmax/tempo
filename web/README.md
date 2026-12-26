@@ -1,13 +1,13 @@
 # TEMPO showcase
 
-The page pairs the 45-second film with a separate, interactive model of the N° 01. The mechanical layout is a visual study. The components and motion are simplified for rendering.
+The page pairs the 45-second, 60 fps film with a separate, interactive model of the N° 01. The mechanical layout is a visual study. The components and motion are simplified for rendering.
 
 ## Run locally
 
 Use Node 22.12+ and npm in this directory. The web film lives in GitHub Releases. Restore it to the static asset directory after cloning, or copy your new render from `../film/out/tempo.mp4`.
 
 ```sh
-curl -fL https://github.com/yoonmax/tempo/releases/download/v1.0.0/tempo.mp4 -o public/tempo.mp4
+curl -fL https://github.com/yoonmax/tempo/releases/download/v1.1.0/tempo.mp4 -o public/tempo.mp4
 npm ci
 npm run dev
 ```

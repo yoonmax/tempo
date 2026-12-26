@@ -153,12 +153,12 @@ def apply(t):
 children = {key: list(g.children) for key, (g, p) in groups.items()}
 if argv[0] == "save":
     sc.render.filepath = "//frames/"
-    for i in range(1080):
-        apply(i / 24)
+    for i in range(FRAME_COUNT):
+        apply(i / FPS)
         for key, (g, p) in groups.items():
             for prop in ["location", "rotation_euler"]:
                 g.keyframe_insert(prop, frame=i)
-            if i in (0, 311, 312, 551, 552, 671, 672, 719, 720):
+            if i == 0 or i // FPS in (13, 23, 28, 30) and i % FPS == 0:
                 for c in children[key]:
                     c.keyframe_insert("hide_render", frame=i)
         for o, props in [
@@ -169,7 +169,7 @@ if argv[0] == "save":
         ]:
             for prop in props:
                 o.keyframe_insert(prop, frame=i)
-    sc.frame_set(1008)
+    sc.frame_set(42 * FPS)
     bpy.ops.file.pack_all()
     bpy.ops.wm.save_as_mainfile(filepath=str(ROOT / "build/tempo.blend"), compress=True)
 elif argv[0] == "stills":
@@ -192,7 +192,7 @@ elif argv[0] == "stills":
         render("build/" + name + ".jpg")
 elif argv[0] == "plates":
     for i in range(int(argv[1]), int(argv[2])):
-        apply(i / 24)
+        apply(i / FPS)
         render("film/public/frames/%04d.jpg" % i)
 elif argv[0] == "metal":
     exec((ROOT / "studio/cache.py").read_text())

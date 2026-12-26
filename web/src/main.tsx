@@ -31,14 +31,14 @@ function Film({ close }: { close: () => void }) {
           Playback unavailable.{' '}
           <a
             className="text-link"
-            href="https://github.com/yoonmax/tempo/releases/download/v1.0.0/tempo.mp4"
+            href="https://github.com/yoonmax/tempo/releases/latest/download/tempo.mp4"
           >
             Download the film
           </a>
         </p>
       ) : (
         <video
-          src="/tempo.mp4"
+          src="/tempo.mp4?v=1.1.0"
           autoPlay
           playsInline
           controls

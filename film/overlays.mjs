@@ -1,3 +1,4 @@
+import {fps} from "./src/timing.ts";
 import {bundle} from "@remotion/bundler";
 import {renderFrames, selectComposition} from "@remotion/renderer";
 import {createHash} from "node:crypto";
@@ -5,19 +6,19 @@ import {existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync}
 import {prepare} from "./prepare.mjs";
 
 export const scale = process.argv.includes("--4k") ? 2 : 1;
-export const cache = "out/overlays-" + scale;
-export const fps = 24;
+export const cache = "out/overlays-" + fps + "-" + scale;
+
 export const filename = (n) => cache + "/" + String(n).padStart(4, "0") + ".png";
 // Include a transparent handle on each fade. Outside these ranges the
 // overlay is held on the preceding image, including the final lockup.
-export const ranges = [[0, 130], [300, 325], [936, 1006]];
+export const ranges = [[0, 325], [750, 813], [2340, 2515]];
 const frames = ranges.flatMap(([a, b]) => Array.from({length: b - a + 1}, (_, i) => a + i));
 
 export async function mattes() {
   prepare();
   mkdirSync(cache, {recursive: true});
   const hash = createHash("sha256");
-  for (const file of ["overlays.mjs", "src/index.tsx", "src/Tempo.tsx", "public/cormorant.woff2", "package-lock.json"]) {
+  for (const file of ["overlays.mjs", "src/timing.ts", "src/index.tsx", "src/Tempo.tsx", "public/cormorant.woff2", "package-lock.json"]) {
     hash.update(readFileSync(file));
   }
   const key = hash.digest("hex");

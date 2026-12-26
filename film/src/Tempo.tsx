@@ -1,3 +1,4 @@
+import {firstLight} from "./timing";
 import {createContext, useContext} from "react";
 import {loadFont} from "@remotion/fonts";
 import {Audio} from "@remotion/media";
@@ -20,7 +21,7 @@ const ease = {
 
 const OverlayPass = createContext(false);
 
-// Frames in each shot are continuous in Blender's 24 fps timebase.
+// Frames in each shot are continuous in Blender's 60 fps timebase.
 // Keep the original in point when moving an editorial sequence.
 const Plate = ({start}: {start: number}) => {
   const local = useCurrentFrame();
@@ -34,8 +35,8 @@ const FirstLight = () => {
   const frame = useCurrentFrame();
   const {fps} = useVideoConfig();
   const axis = interpolate(frame, [0, 4.5 * fps], [55, 45], ease);
-  const slit = interpolate(frame, [8, 1.6 * fps, 4.8 * fps], [0, 3.2, 60], ease);
-  const penumbra = interpolate(frame, [8, 2 * fps, 4.7 * fps], [1.8, 10, 25], ease);
+  const slit = interpolate(frame, [firstLight, 1.6 * fps, 4.8 * fps], [0, 3.2, 60], ease);
+  const penumbra = interpolate(frame, [firstLight, 2 * fps, 4.7 * fps], [1.8, 10, 25], ease);
   const edge = interpolate(frame, [3 * fps, 4.6 * fps], [1, 0], ease);
 
   return (
@@ -50,7 +51,7 @@ const FirstLight = () => {
       }}/>
       <AbsoluteFill style={{
         backgroundColor: "black",
-        opacity: interpolate(frame, [8, 1.3 * fps, 3.6 * fps], [1, 0.18, 0], ease),
+        opacity: interpolate(frame, [firstLight, 1.3 * fps, 3.6 * fps], [1, 0.18, 0], ease),
       }}/>
     </>
   );
