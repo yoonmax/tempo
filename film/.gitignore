@@ -1,0 +1,7 @@
+node_modules/
+out/
+public/frames/
+public/tempo.wav
+public/test/
+public/*.woff2
+*.log

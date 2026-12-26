@@ -1,0 +1,13 @@
+.DS_Store
+node_modules/
+dist/
+.vercel/
+__pycache__/
+build/
+*.blend*
+film/public/frames/
+film/out/
+web/public/tempo.mp4
+.env*
+*.log
+PROMPT.md
